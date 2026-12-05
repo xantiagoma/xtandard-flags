@@ -448,7 +448,7 @@
     "docs:build": "cd site && bun install && bun run build",
     "docs:preview": "cd site && bun run preview",
     "typecheck:examples": "tsc -p examples/tsconfig.json && tsc -p examples/elysia2/tsconfig.json",
-    "release": "changelogen --release --push",
+    "release": "changelogen --release --push --no-open --no-github",
     "examples:react-embed": "bun scripts/example.ts react-embed"
   },
   "dependencies": {
