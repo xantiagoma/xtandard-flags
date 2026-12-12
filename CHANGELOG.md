@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.3.2
+
+[compare changes](https://github.com/xantiagoma/xtandard-flags/compare/v0.3.1...v0.3.2)
+
+### 🩹 Fixes
+
+- **ui:** Usable project/environment switchers on narrow screens ([#30](https://github.com/xantiagoma/xtandard-flags/pull/30))
+
+### ❤️ Contributors
+
+- Santiago Montoya A. ([@xantiagoma](https://github.com/xantiagoma))
+
 ## v0.3.1
 
 [compare changes](https://github.com/xantiagoma/xtandard-flags/compare/v0.3.0...v0.3.1)
