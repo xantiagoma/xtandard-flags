@@ -1,5 +1,27 @@
 # Changelog
 
+## v0.3.1
+
+[compare changes](https://github.com/xantiagoma/xtandard-flags/compare/v0.3.0...v0.3.1)
+
+### 🩹 Fixes
+
+- **build:** /elysia2 declarations share the root entry's types (@xtandard/kit 0.1.5) ([#29](https://github.com/xantiagoma/xtandard-flags/pull/29))
+
+### 📖 Documentation
+
+- @xtandard/permissions in the xtandard ecosystem ([#25](https://github.com/xantiagoma/xtandard-flags/pull/25))
+- @xtandard/events in the xtandard ecosystem ([#27](https://github.com/xantiagoma/xtandard-flags/pull/27))
+- **site:** @xtandard/events in the home page's ecosystem cards ([#28](https://github.com/xantiagoma/xtandard-flags/pull/28))
+
+### 🏡 Chore
+
+- **release:** Changelogen --no-github --no-open ([#26](https://github.com/xantiagoma/xtandard-flags/pull/26))
+
+### ❤️ Contributors
+
+- Santiago Montoya A. ([@xantiagoma](https://github.com/xantiagoma))
+
 ## v0.3.0
 
 [compare changes](https://github.com/xantiagoma/xtandard-flags/compare/v0.2.1...v0.3.0)
