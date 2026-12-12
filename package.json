@@ -1,6 +1,6 @@
 {
   "name": "@xtandard/flags",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "Self-hosted, embeddable, OpenFeature-compatible feature flag control plane with pluggable storage and memory-first runtime evaluation.",
   "keywords": [
     "bun",

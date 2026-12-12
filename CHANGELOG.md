@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.3.3
+
+[compare changes](https://github.com/xantiagoma/xtandard-flags/compare/v0.3.2...v0.3.3)
+
+### 💅 Refactors
+
+- **ui:** Kit 0.1.6 stacks the header controls; drop the compact bar ([#31](https://github.com/xantiagoma/xtandard-flags/pull/31))
+
+### ❤️ Contributors
+
+- Santiago Montoya A. ([@xantiagoma](https://github.com/xantiagoma))
+
 ## v0.3.2
 
 [compare changes](https://github.com/xantiagoma/xtandard-flags/compare/v0.3.1...v0.3.2)
