@@ -1405,7 +1405,7 @@ export function FlagDetail({
           </div>
         )}
 
-        <div className="sticky bottom-4 z-20 flex items-center justify-between gap-3 rounded-xl border border-border bg-card/95 px-4 py-3 shadow-lg backdrop-blur supports-[backdrop-filter]:bg-card/80">
+        <div className="sticky bottom-4 z-20 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-xl border border-border bg-card/95 px-4 py-3 shadow-lg backdrop-blur supports-[backdrop-filter]:bg-card/80">
           <span className="flex items-center gap-2 text-[13px] text-muted-foreground">
             {isDirty ? (
               <>
@@ -1421,7 +1421,7 @@ export function FlagDetail({
               </>
             )}
           </span>
-          <div className="flex items-center gap-2">
+          <div className="ml-auto flex shrink-0 items-center gap-2">
             {!readonly && !isCreate && isDirty && (
               <Button variant="ghost" onClick={revert}>
                 Revert
