@@ -413,7 +413,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "bun run build:lib && bun run build:elysia2-types && bun run build:ui && bun run build:react",
+    "build": "bun run build:lib && bun run build:elysia2-types && bun run build:ui && bun run build:react && bun run test:types-elysia2",
     "build:lib": "vp pack",
     "build:elysia2-types": "tsc -p tsconfig.elysia2.build.json && xtandard-kit fix-elysia2-types",
     "build:ui": "vite build --config vite.ui.config.ts",
@@ -442,6 +442,7 @@
     "check": "vp lint && vp fmt --check && bun run typecheck",
     "prepare": "husky || true",
     "test:bun": "bun test ./test/*.bun.test.ts",
+    "test:types-elysia2": "tsc -p test/consumer-elysia2/tsconfig.json",
     "build:react": "vite build --config vite.react.config.ts && xtandard-kit scope-embed-css --scope xtandard-flags && tsc -p tsconfig.react.json",
     "docs:api": "typedoc",
     "docs:dev": "cd site && bun install && bun run dev",
@@ -452,7 +453,7 @@
     "examples:react-embed": "bun scripts/example.ts react-embed"
   },
   "dependencies": {
-    "@xtandard/kit": "^0.1.1",
+    "@xtandard/kit": "^0.1.5",
     "ohash": "^2.0.11",
     "valibot": "^1.0.0",
     "wouter": "^3.10.0"
