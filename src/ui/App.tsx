@@ -216,6 +216,30 @@ export function App({
   );
 }
 
+/** Panel width below which the scope switcher and publish controls leave the header. */
+const COMPACT_WIDTH = 1024;
+
+/**
+ * Whether the element behind the returned ref is narrower than `width`. Measures the
+ * panel itself, not the viewport, so an embed in a narrow column goes compact too.
+ */
+function useNarrow(width: number): [React.RefObject<HTMLDivElement | null>, boolean] {
+  const ref = React.useRef<HTMLDivElement>(null);
+  const [narrow, setNarrow] = useState(
+    () => typeof window !== "undefined" && window.innerWidth < width,
+  );
+  React.useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) setNarrow(entry.contentRect.width < width);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [width]);
+  return [ref, narrow];
+}
+
 function AppShell({
   logoUrl,
   showThemeToggle,
@@ -368,7 +392,11 @@ function AppShell({
     onError: () => toast.add("error", "Failed to discard changes"),
   });
 
-  const switcher = (
+  // The shared header is one row: below COMPACT_WIDTH the two comboboxes and the publish
+  // controls don't fit beside the brand, so they move to a bar at the top of the content.
+  const [measureRef, compact] = useNarrow(COMPACT_WIDTH);
+
+  const renderSwitcher = (comboClass: string) => (
     <>
       {/* Project switcher (type to filter or create) */}
       <CreatableCombobox
@@ -380,7 +408,7 @@ function AppShell({
         aria-label="Project"
         placeholder="Project"
         createLabel={(q) => `Create project "${q}"`}
-        className="w-40"
+        className={comboClass}
       />
 
       <span className="text-border select-none">/</span>
@@ -395,7 +423,7 @@ function AppShell({
         aria-label="Environment"
         placeholder="Environment"
         createLabel={(q) => `Create environment "${q}"`}
-        className="w-40"
+        className={comboClass}
       />
     </>
   );
@@ -440,14 +468,26 @@ function AppShell({
         title={brandTitle}
         {...(brandLogoUrl ? { logoUrl: brandLogoUrl } : {})}
         brandMark={<BrandMark light={symbolLightSvg} dark={symbolSvg} className="h-5 w-auto" />}
-        switcher={switcher}
-        headerExtra={publishControls}
+        {...(compact
+          ? {}
+          : { switcher: renderSwitcher("w-40 shrink-0"), headerExtra: publishControls })}
         readonly={readonly}
         {...(showThemeToggle !== undefined ? { showThemeToggle } : {})}
         tabs={NAV_TABS}
         onNavigate={(path) => go(path)}
         fallback={shell.failed ? <ConfigError /> : null}
       >
+        <div ref={measureRef} aria-hidden className="h-0" />
+        {compact && (
+          <div className="sticky top-0 z-30 flex flex-wrap items-center gap-2 border-b border-border bg-background/95 px-4 py-2 backdrop-blur">
+            <div className="flex min-w-[min(100%,20rem)] flex-1 items-center gap-2">
+              {renderSwitcher("min-w-0 flex-1")}
+            </div>
+            {publishControls && (
+              <div className="ml-auto flex items-center gap-2">{publishControls}</div>
+            )}
+          </div>
+        )}
         <Switch>
           <Route path="/segments/:segmentKey?">
             {(params) => (
