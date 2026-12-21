@@ -1,5 +1,27 @@
 # Changelog
 
+## v0.3.4
+
+[compare changes](https://github.com/xantiagoma/xtandard-flags/compare/v0.3.3...v0.3.4)
+
+### ⚠️ Behavior change: CSRF protection is on by default
+
+The panel now refuses a cross-site request that a browser can send without a CORS preflight (a form post, a `text/plain` or bodyless `POST`) and that has no bearer token, with `403 { code: "CSRF" }`. These still pass: same-origin requests, origins allowed by `cors` or listed in the new `csrf.allowedOrigins`, JSON bodies, `PUT`/`PATCH`/`DELETE`, bearer tokens and non-browser clients. The bundled UI and `<FlagsDashboard>` pass. If you post forms to the panel from another origin, add that origin to `csrf: { allowedOrigins }`. `csrf: false` turns the check off. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#cookiesession-auth-and-csrf).
+
+Also new: `createDrizzleStorage({ run })` routes every operation through your runner (e.g. a `SET LOCAL` transaction for row-level security). And `delegatedAuth`'s `authenticate(request, ctx, context)` receives the framework context (Elysia `derive`, Hono `c`, Express `req`).
+
+### 🚀 Enhancements
+
+- CSRF protection on by default, Drizzle `run`, auth framework context (kit 0.1.7) ([#33](https://github.com/xantiagoma/xtandard-flags/pull/33))
+
+### 🤖 CI
+
+- Test /elysia2 against the newest Elysia 2; docs for RLS and session reuse ([#32](https://github.com/xantiagoma/xtandard-flags/pull/32))
+
+### ❤️ Contributors
+
+- Santiago Montoya A. ([@xantiagoma](https://github.com/xantiagoma))
+
 ## v0.3.3
 
 [compare changes](https://github.com/xantiagoma/xtandard-flags/compare/v0.3.2...v0.3.3)
