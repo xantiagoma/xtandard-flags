@@ -1,0 +1,67 @@
+name: Elysia 2 compat
+
+# The main CI checks `@xtandard/flags/elysia2` against the pinned `elysia-v2`
+# devDep (the oldest supported 2.x, 2.0.0-rc.0). This matrix also runs the
+# Elysia 2 checks against the newest published 2.x, an RC now and the stable
+# release once it ships. The peer range stays `^2.0.0-0`. A weekly run catches
+# new Elysia releases between commits.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  elysia2:
+    name: elysia ${{ matrix.elysia }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # pinned = the lockfile's elysia-v2; newest = the highest 2.x on npm.
+        elysia: [pinned, newest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.3.14"
+
+      - name: Install
+        run: bun install --frozen-lockfile
+
+      - name: Install the newest Elysia 2 and Eden 2
+        if: matrix.elysia == 'newest'
+        run: |
+          newest() {
+            npm view "$1" versions --json | bun -e '
+              const range = ">=2.0.0-rc.0 <3.0.0";
+              const all = JSON.parse(await Bun.stdin.text());
+              const v = all.filter((x) => Bun.semver.satisfies(x, range)).sort(Bun.semver.order).at(-1);
+              if (!v) throw new Error("no 2.x version");
+              console.log(v);'
+          }
+          ELYSIA=$(newest elysia)
+          EDEN=$(newest @elysia/eden)
+          echo "elysia $ELYSIA, @elysia/eden $EDEN"
+          bun add -d "elysia-v2@npm:elysia@$ELYSIA" "@elysia/eden@$EDEN"
+
+      - name: Versions under test
+        run: |
+          echo "elysia $(jq -r .version node_modules/elysia-v2/package.json)"
+          echo "@elysia/eden $(jq -r .version node_modules/@elysia/eden/package.json)"
+
+      - name: Typecheck the adapter and the example
+        run: bunx tsc --noEmit -p tsconfig.elysia2.json && bunx tsc -p examples/elysia2/tsconfig.json
+
+      - name: Adapter tests
+        run: bunx vp test --project elysia2
+
+      # `build` emits the /elysia2 types against this Elysia and runs the consumer type test.
+      - name: Build and consumer type test
+        run: bun run build

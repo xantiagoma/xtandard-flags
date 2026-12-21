@@ -18,7 +18,8 @@ describe("elysia 2 adapter", () => {
     const legacy = () =>
       // the 1.x order type-checks on v2, but Elysia 2 throws on it at registration
       new Elysia().post("/x", () => "x", { body: t.Object({ k: t.String() }) });
-    expect(legacy).toThrow(/1\.x order/);
+    // rc.0 says "1.x order", later releases say "legacy order"
+    expect(legacy).toThrow(/1\.x order|legacy order/);
   });
 
   test("flagsPanel mounts under a prefix", async () => {

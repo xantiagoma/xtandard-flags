@@ -360,6 +360,48 @@ below to add `watch` from any source (Postgres `LISTEN`/`NOTIFY`, an ORM
 write-hook, Redis pub/sub, …). Without it, the runtime provider polls
 (`refreshIntervalMs`) — fine for the **source** plane.
 
+### Postgres row-level security (RLS)
+
+If your app turns on RLS for every table and scopes rows by tenant settings set per transaction
+(`SET LOCAL` / `set_config`), treat the flags table as a **global** table. It holds flag
+configuration, not tenant data. The adapter runs each operation as one auto-commit statement on the
+`db` you pass, with no transaction, so it never sets your tenant settings.
+
+> **Warning:** With RLS enabled on `flags_kv` and **no policy** for the role the storage runs as, Postgres
+> denies by default, and most of it is silent:
+>
+> - `SELECT` returns zero rows. The panel shows no projects, and the OpenFeature provider finds no
+>   snapshot and serves your code defaults without raising an error.
+> - `UPDATE` and `DELETE` match zero rows, so saves and publishes report a conflict or do nothing.
+> - `INSERT` fails with `new row violates row-level security policy for table "flags_kv"`.
+>
+> The table owner bypasses RLS unless the table has `FORCE ROW LEVEL SECURITY`. So it can work in
+> development, where you connect as the owner, and break in production under the app role.
+
+Either leave RLS off for `flags_kv`, or give it a policy that lets every row through. Add this in
+one of your migrations (e.g. `drizzle-kit generate --custom`); replace `app_user` with the role your
+app connects as:
+
+```sql
+-- flags_kv is global: no tenant scoping.
+ALTER TABLE flags_kv ENABLE ROW LEVEL SECURITY; -- only if your setup requires RLS everywhere
+CREATE POLICY flags_kv_global ON flags_kv
+  FOR ALL TO app_user
+  USING (true) WITH CHECK (true);
+GRANT SELECT, INSERT, UPDATE, DELETE ON flags_kv TO app_user;
+
+-- Optional: a process that only evaluates flags (the OpenFeature provider only reads) can use a
+-- read-only role.
+CREATE POLICY flags_kv_global_read ON flags_kv FOR SELECT TO app_readonly USING (true);
+GRANT SELECT ON flags_kv TO app_readonly;
+```
+
+Then pass a `db` that does not inject tenant settings: the plain `drizzle(pool)`, or your ORM
+wrapper's unscoped/global path. If a wrapper hides Drizzle's `db.dialect`, pass `dialect: "pg"`.
+Because the adapter keeps no session state, any pool works, PgBouncer transaction mode included.
+To check, connect as the app role with no tenant settings: `SELECT count(*) FROM flags_kv;` should
+return every row.
+
 ## Change notifications (`withWatch`)
 
 Some adapters detect their own changes and implement `watch`; the rest need a
