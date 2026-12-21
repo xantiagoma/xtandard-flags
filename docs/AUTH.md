@@ -147,6 +147,54 @@ const auth = delegatedAuth({
 
 `DelegatedAuthOptions.authenticate` may be synchronous or asynchronous. `challenge` is optional — if omitted, the server returns a plain `401`.
 
+#### Reusing an existing operator session
+
+When the panel is mounted inside an app that already has signed-in operators (an admin or operator
+console), don't add a second login. Resolve the same session the rest of the console uses.
+`authenticate` receives the standard `Request`, cookies included, so call your session lookup
+with its headers:
+
+```ts
+import { Elysia } from "elysia";
+import { flagsPanel } from "@xtandard/flags/elysia2";
+import { delegatedAuth } from "@xtandard/flags/auth/delegated";
+import { rolesAuthorization } from "@xtandard/flags/authorization/roles";
+
+const auth = delegatedAuth({
+  authenticate: async (request) => {
+    // Your existing lookup, e.g. better-auth: `auth.api.getSession({ headers: request.headers })`.
+    const session = await getOperatorSession(request.headers);
+    if (!session?.user.isOperator) return null; // a signed-in customer is not an operator
+    return {
+      id: session.user.id,
+      email: session.user.email,
+      name: session.user.name,
+      roles: session.user.roles, // "admin" / "editor" / "viewer", read by rolesAuthorization
+    };
+  },
+  // Send a signed-out browser to the console login instead of a bare 401.
+  challenge: (request) =>
+    request.headers.get("accept")?.includes("text/html")
+      ? Response.redirect(new URL("/console/login", request.url), 302)
+      : undefined,
+});
+
+const app = new Elysia().mount(
+  "/console/flags",
+  flagsPanel({ basePath: "/console/flags", core, auth, authorization: rolesAuthorization() }),
+);
+```
+
+- The session cookie's `Path` must cover the mount path (`/` or `/console`), or the browser won't
+  send it to the panel.
+- Same-origin needs no CORS. For a panel served from another origin, see
+  [Cross-origin embed](UI.md#cross-origin-embed-dashboard-and-panel-on-different-origins).
+- To decide actions with your own permission catalog instead of roles, pass a
+  `delegatedAuthorization` ([Authorization](AUTHORIZATION.md)), or `permissionsAuthorization(perms,
+map)` from `@xtandard/permissions/authorization/permissions` if you use `@xtandard/permissions`.
+- With cookie sessions, protect the panel's mutating requests against CSRF (see
+  [Deployment](DEPLOYMENT.md#cookiesession-auth-and-csrf)).
+
 ---
 
 ## Writing a Custom Provider
