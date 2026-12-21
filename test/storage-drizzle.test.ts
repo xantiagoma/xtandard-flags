@@ -1,6 +1,6 @@
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
-import { getTableName } from "drizzle-orm";
+import { getTableName, sql } from "drizzle-orm";
 import { describe, expect, test } from "vitest";
 import { getTableConfig as getPgTableConfig, text, type PgTable } from "drizzle-orm/pg-core";
 import { pgFlagsTable } from "../src/drizzle/pg.ts";
@@ -33,6 +33,47 @@ runStorageContractTests(
     },
   },
 );
+
+describe("drizzle storage — run (a runner per operation)", () => {
+  test("every statement runs inside the runner's transaction, with its SET LOCAL", async () => {
+    const pg = new PGlite();
+    // Writes fail unless the session setting the runner sets is present (a stand-in for an RLS
+    // policy: PGlite runs as a superuser, which bypasses RLS itself).
+    await pg.exec(`
+      CREATE TABLE flags_kv (key text PRIMARY KEY, value jsonb NOT NULL);
+      CREATE FUNCTION require_scope() RETURNS trigger AS $$
+      BEGIN
+        IF current_setting('app.scope', true) IS DISTINCT FROM 'global' THEN
+          RAISE EXCEPTION 'app.scope not set';
+        END IF;
+        RETURN NEW;
+      END; $$ LANGUAGE plpgsql;
+      CREATE TRIGGER flags_kv_scope BEFORE INSERT OR UPDATE ON flags_kv
+        FOR EACH ROW EXECUTE FUNCTION require_scope();`);
+    const db = drizzle(pg);
+    const table = pgFlagsTable("flags_kv");
+
+    await expect(createDrizzleStorage({ db, table }).setItem("k", 1)).rejects.toThrow();
+
+    let calls = 0;
+    const storage = createDrizzleStorage({
+      db,
+      table,
+      run: (fn) =>
+        db.transaction(async (tx) => {
+          calls++;
+          await tx.execute(sql`select set_config('app.scope', 'global', true)`);
+          return fn(tx);
+        }),
+    });
+    await storage.setItem("k", { on: true });
+    expect(await storage.getItem("k")).toEqual({ on: true });
+    expect(
+      await storage.compareAndSwap({ key: "k", expected: { on: true }, next: { on: false } }),
+    ).toBe(true);
+    expect(calls).toBe(3);
+  });
+});
 
 describe("table factories — shape", () => {
   test("all three dialects expose key + value columns under the given name", () => {

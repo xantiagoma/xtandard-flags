@@ -11,6 +11,7 @@ import {
   requireOneOf,
   resolveUiDir,
   type CorsOptions,
+  type CsrfOptions,
   type PanelTask,
 } from "@xtandard/kit/server";
 import type { AuthProvider } from "../auth/contract.ts";
@@ -28,6 +29,12 @@ import { createSseManager } from "./sse.ts";
  * list or predicate), `credentials`, `headers`, `methods` and `maxAge`.
  */
 export type FlagsCorsOptions = CorsOptions;
+
+/**
+ * The panel's CSRF check (`@xtandard/kit/server`): `enabled` (default `true`) and
+ * `allowedOrigins` (a list of origins or a predicate).
+ */
+export type FlagsCsrfOptions = CsrfOptions;
 
 /** Options for the panel handler (shared by every framework adapter). */
 export interface FlagsPanelOptions {
@@ -87,6 +94,18 @@ export interface FlagsPanelOptions {
    * works regardless of the host framework. See {@link FlagsCorsOptions}.
    */
   cors?: FlagsCorsOptions;
+  /**
+   * CSRF protection for cookie/session auth, **on by default**. On requests other than
+   * `GET`/`HEAD`/`OPTIONS`, a cross-site request a browser can send without a CORS
+   * preflight (a form post, a `text/plain` or bodyless `POST`) and without a bearer
+   * token gets `403 { code: "CSRF" }`. It passes when `Sec-Fetch-Site` is
+   * `same-origin`, or its `Origin` is the panel's own host, is in `allowedOrigins`, or
+   * is allowed by {@link FlagsPanelOptions.cors}. JSON bodies, `PUT`/`PATCH`/`DELETE`,
+   * bearer tokens and non-browser clients are never blocked. The bundled UI and
+   * `<FlagsDashboard>` send the `X-Xtandard-Csrf` header on bodyless `POST`s, so they
+   * pass. `false` turns the check off. See {@link FlagsCsrfOptions}.
+   */
+  csrf?: FlagsCsrfOptions | false;
   /**
    * Enable the opt-in OFREP SSE stream (`{basePath}/ofrep/v1/stream`) that pushes
    * `configuration_changed` events on publish/rollback. Requires a streaming
@@ -165,6 +184,7 @@ export function createFetchHandler(options: FlagsPanelOptions): CreateFetchHandl
     uiDir: options.uiDir ?? resolveUiDir(import.meta.url),
     ...(options.logoUrl !== undefined ? { logoUrl: options.logoUrl } : {}),
     ...(options.cors ? { cors: options.cors } : {}),
+    ...(options.csrf !== undefined ? { csrf: options.csrf } : {}),
     bootstrap: () => ({
       defaultProjectKey: core.options.defaultProjectKey,
       defaultEnvironmentKey: core.options.defaultEnvironmentKey,

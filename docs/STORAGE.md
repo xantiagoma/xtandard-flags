@@ -354,6 +354,29 @@ import { flagsKv } from "./schema.ts";
 const storage = createDrizzleStorage({ db, table: flagsKv }); // `db` = your Drizzle instance
 ```
 
+By default each operation runs on `db` as one auto-commit statement. Pass **`run`** to route every
+operation (`getItem`, `setItem`, `compareAndSwap`…) through your own runner instead. Each operation
+is one `run(fn)` call, and all its statements run on the `db` your runner passes to `fn`: a
+transaction that sets session settings first (`SET LOCAL`, `set_config(…, true)`), a read-replica
+router, a retry wrapper. `db` is then only read for the dialect.
+
+```ts
+import { sql } from "drizzle-orm";
+
+const storage = createDrizzleStorage({
+  db,
+  table: flagsKv,
+  run: (fn) =>
+    db.transaction(async (tx) => {
+      await tx.execute(sql`select set_config('app.scope', 'global', true)`); // = SET LOCAL
+      return fn(tx);
+    }),
+});
+```
+
+A runner you already have fits as is: `run: withScope`, where
+`withScope<T>(fn: (tx: Tx) => Promise<T>): Promise<T>`.
+
 The Drizzle adapter has **no built-in `watch`** — change notifications are
 composable and adapter-agnostic. See [Change notifications](#change-notifications-withwatch)
 below to add `watch` from any source (Postgres `LISTEN`/`NOTIFY`, an ORM
@@ -364,8 +387,10 @@ write-hook, Redis pub/sub, …). Without it, the runtime provider polls
 
 If your app turns on RLS for every table and scopes rows by tenant settings set per transaction
 (`SET LOCAL` / `set_config`), treat the flags table as a **global** table. It holds flag
-configuration, not tenant data. The adapter runs each operation as one auto-commit statement on the
-`db` you pass, with no transaction, so it never sets your tenant settings.
+configuration, not tenant data, and the OpenFeature provider reads it from a background refresh
+that has no tenant. Without [`run`](#drizzle-xtandardflagsstoragedrizzle), the adapter runs each
+operation as one auto-commit statement on the `db` you pass, so it sets none of your session
+settings.
 
 > **Warning:** With RLS enabled on `flags_kv` and **no policy** for the role the storage runs as, Postgres
 > denies by default, and most of it is silent:
@@ -397,8 +422,11 @@ GRANT SELECT ON flags_kv TO app_readonly;
 ```
 
 Then pass a `db` that does not inject tenant settings: the plain `drizzle(pool)`, or your ORM
-wrapper's unscoped/global path. If a wrapper hides Drizzle's `db.dialect`, pass `dialect: "pg"`.
-Because the adapter keeps no session state, any pool works, PgBouncer transaction mode included.
+wrapper's unscoped/global path. If a wrapper hides Drizzle's `db.dialect`, pass `dialect: "pg"`. If
+every query must go through your runner (your policies read a setting such as `app.scope`, or the
+app role may only touch tables inside it), pass that runner as `run`. Each operation then runs in
+one transaction with your settings, and the policy can check them instead of `true`. Either way the
+adapter keeps no session state, so any pool works, PgBouncer transaction mode included.
 To check, connect as the app role with no tenant settings: `SELECT count(*) FROM flags_kv;` should
 return every row.
 
