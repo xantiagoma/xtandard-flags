@@ -7,7 +7,7 @@ Authentication answers "Who is this request from?" It runs on every admin API ca
 ## The `AuthProvider` Contract
 
 ```ts
-import type { AuthProvider, Principal } from "@xtandard/flags/auth/none";
+import type { AuthProvider, Principal } from "@xtandard/flags";
 
 interface Principal {
   id: string;
@@ -145,41 +145,72 @@ const auth = delegatedAuth({
 });
 ```
 
-`DelegatedAuthOptions.authenticate` may be synchronous or asynchronous. `challenge` is optional — if omitted, the server returns a plain `401`.
+`DelegatedAuthOptions.authenticate(request, ctx, context)` may be synchronous or asynchronous; `ctx` is the framework context (see below). `challenge` is optional — if omitted, the server returns a plain `401`.
 
 #### Reusing an existing operator session
 
 When the panel is mounted inside an app that already has signed-in operators (an admin or operator
-console), don't add a second login. Resolve the same session the rest of the console uses.
-`authenticate` receives the standard `Request`, cookies included, so call your session lookup
-with its headers:
+console), don't add a second login: reuse the session the rest of the console resolves.
+
+**From the framework context.** `authenticate(request, ctx, context)` receives the framework
+context the adapter ran with: Elysia's handler context (with everything your `derive`/`resolve`
+added), Hono's `c`, Express's `req`, or Node's `IncomingMessage` (`context.adapter` names which).
+So the principal your app already resolved is right there:
 
 ```ts
 import { Elysia } from "elysia";
-import { flagsPanel } from "@xtandard/flags/elysia2";
+import { flagsElysia } from "@xtandard/flags/elysia2";
 import { delegatedAuth } from "@xtandard/flags/auth/delegated";
 import { rolesAuthorization } from "@xtandard/flags/authorization/roles";
+import type { Principal } from "@xtandard/flags";
 
-const auth = delegatedAuth({
-  authenticate: async (request) => {
-    // Your existing lookup, e.g. better-auth: `auth.api.getSession({ headers: request.headers })`.
-    const session = await getOperatorSession(request.headers);
-    if (!session?.user.isOperator) return null; // a signed-in customer is not an operator
-    return {
-      id: session.user.id,
-      email: session.user.email,
-      name: session.user.name,
-      roles: session.user.roles, // "admin" / "editor" / "viewer", read by rolesAuthorization
-    };
-  },
-  // Send a signed-out browser to the console login instead of a bare 401.
-  challenge: (request) =>
-    request.headers.get("accept")?.includes("text/html")
-      ? Response.redirect(new URL("/console/login", request.url), 302)
-      : undefined,
+const auth = delegatedAuth<{ operator?: Principal | null }>({
+  authenticate: (_request, ctx) => ctx?.operator ?? null,
 });
 
-const app = new Elysia().mount(
+const app = new Elysia()
+  // Your existing session lookup, e.g. better-auth's `auth.api.getSession({ headers })`.
+  .derive(async ({ headers }) => {
+    const session = await getOperatorSession(headers);
+    if (!session?.user.isOperator) return { operator: null }; // a signed-in customer is not an operator
+    const { id, email, name, roles } = session.user; // roles: "admin" / "editor" / "viewer"
+    return { operator: { id, email, name, roles } };
+  })
+  .use(flagsElysia({ prefix: "/console/flags", core, auth, authorization: rolesAuthorization() }));
+```
+
+The same with Hono and Express:
+
+```ts
+// Hono: a middleware ran c.set("operator", …) before app.route("/console/flags", flagsPanel(…))
+const auth = delegatedAuth<Context>({ authenticate: (_request, c) => c?.get("operator") ?? null });
+
+// Express: req.user from passport (or res.locals.operator) before app.use("/console/flags", flagsPanel(…))
+const auth = delegatedAuth<express.Request>({
+  authenticate: (_request, req) => req?.user ?? req?.res?.locals.operator ?? null,
+});
+```
+
+The context comes from `flagsElysia` (Elysia 1 and 2), and from the Hono and Express `flagsPanel`.
+Elysia's `.mount(flagsPanel(…))` hands over only the `Request` and runs no hooks, so `ctx` is
+`undefined` there. Use `flagsElysia`, or look the session up from the headers (below). If you build
+the panel's `Request` yourself, attach the context with `setRequestContext(request, { adapter,
+ctx })` from `@xtandard/kit/adapters/node`.
+
+**From the request headers.** This works with any adapter, `.mount` included: `authenticate`
+receives the standard `Request`, cookies included:
+
+```ts
+const auth = delegatedAuth({
+  authenticate: async (request) => {
+    const session = await getOperatorSession(request.headers);
+    if (!session?.user.isOperator) return null;
+    const { id, email, name, roles } = session.user;
+    return { id, email, name, roles };
+  },
+});
+
+new Elysia().mount(
   "/console/flags",
   flagsPanel({ basePath: "/console/flags", core, auth, authorization: rolesAuthorization() }),
 );
@@ -192,7 +223,7 @@ const app = new Elysia().mount(
 - To decide actions with your own permission catalog instead of roles, pass a
   `delegatedAuthorization` ([Authorization](AUTHORIZATION.md)), or `permissionsAuthorization(perms,
 map)` from `@xtandard/permissions/authorization/permissions` if you use `@xtandard/permissions`.
-- With cookie sessions, protect the panel's mutating requests against CSRF (see
+- Cookie sessions are protected against CSRF by default (see
   [Deployment](DEPLOYMENT.md#cookiesession-auth-and-csrf)).
 
 ---
@@ -202,7 +233,7 @@ map)` from `@xtandard/permissions/authorization/permissions` if you use `@xtanda
 Implement the `AuthProvider` interface directly:
 
 ```ts
-import type { AuthProvider } from "@xtandard/flags/auth/none";
+import type { AuthProvider } from "@xtandard/flags";
 
 const myAuth: AuthProvider = {
   async authenticate(request) {

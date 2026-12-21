@@ -244,6 +244,12 @@ flagsPanel({
 handler echoes the caller's exact origin (and adds `Vary: Origin`). Also
 supports `methods`, `headers`, and `maxAge`.
 
+The panel's CSRF check (on by default) trusts the origins `cors` allows, so a
+cross-origin embed needs nothing more. If your framework owns CORS instead (see
+below), the dashboard still passes: it sends JSON, and adds the `X-Xtandard-Csrf`
+header to bodyless `POST`s. See
+[Deployment → Cookie/Session Auth and CSRF](DEPLOYMENT.md#cookiesession-auth-and-csrf).
+
 **Who owns CORS — set it on exactly one layer.** The panel does **not** inherit
 your host framework's CORS middleware; it's a standalone handler. Whether that
 middleware even reaches the panel depends on how you integrate:

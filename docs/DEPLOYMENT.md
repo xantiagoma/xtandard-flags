@@ -179,7 +179,48 @@ When the admin is embedded in an application that untrusted code can reach, set 
 
 ### Cookie/Session Auth and CSRF
 
-If you implement a delegated `AuthProvider` that uses cookies or sessions, add CSRF protection to your outer request handler. The panel handler does not include CSRF middleware — it is the consumer's responsibility when session-based auth is used.
+With cookie or session auth, a page on another site could post a form to the panel and the browser
+would attach the cookies. The panel blocks that itself: **CSRF protection is on by default** (the
+`csrf` option, from `@xtandard/kit/server`). Every request other than `GET`, `HEAD` and `OPTIONS` is
+checked before the admin API runs. A cross-site request that a browser can send without a CORS
+preflight gets `403 { "code": "CSRF" }`: a form post, a `text/plain` body, a bodyless `POST` (archive,
+restore, publish, discard), or `Origin: null`.
+
+A request passes when any of these holds:
+
+- `Sec-Fetch-Site: same-origin`, or its `Origin` is the panel's own host;
+- its `Origin` is in `csrf.allowedOrigins`, or allowed by the panel's `cors`;
+- it is JSON, `PUT`/`PATCH`/`DELETE`, or carries `X-Xtandard-Csrf`, so a browser must preflight it
+  and a CORS layer has already allowed its origin;
+- it sends a bearer token or an API key;
+- it comes from no browser at all (no `Origin`), like curl, a backend or the CLI.
+
+The bundled UI and `<FlagsDashboard>` send JSON, and add `X-Xtandard-Csrf` to bodyless `POST`s, so
+they always pass. OFREP clients send JSON and are not affected.
+
+```ts
+flagsPanel({
+  basePath: "/flags",
+  sourceStorage,
+  auth,
+  csrf: { allowedOrigins: ["https://app.example.com"] }, // or (origin) => boolean
+  // csrf: false, // off, or { enabled: false }
+});
+```
+
+- **Same origin** (the panel mounted in your app, or the standalone server with its own UI): nothing
+  to do.
+- **Behind a reverse proxy:** nothing to do for current browsers. For browsers without
+  `Sec-Fetch-Site`, pass the public host as `Host` or `X-Forwarded-Host`.
+- **Cross-origin embed with cookies:** set the panel's `cors: { origin, credentials: true }`. That
+  origin is then trusted (see [UI → Cross-origin embed](UI.md#cross-origin-embed-dashboard-and-panel-on-different-origins)).
+  If your framework handles CORS instead, it works too; list the origin in `csrf.allowedOrigins`
+  only for form-style requests of your own.
+- **Opting out** with `csrf: false` is only for setups where something else already guards
+  mutations (a gateway that checks `Origin`, a network with no browser access).
+
+Your session cookie should still be `SameSite=Lax` (or `Strict`) and `HttpOnly`. The full rules are
+in the kit's [server docs](https://github.com/xantiagoma/xtandard-kit/blob/main/docs/SERVER.md#csrf).
 
 ### Network Exposure
 

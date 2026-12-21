@@ -5,6 +5,7 @@ import { Elysia, t } from "elysia";
 import { treaty } from "@elysia/eden";
 import { flagsElysia, flagsPanel } from "../src/adapters/elysia2.ts";
 import { createMemoryStorage } from "../src/storage/memory.ts";
+import { delegatedAuth } from "../src/auth/delegated.ts";
 
 const app = new Elysia().use(
   flagsElysia({ prefix: "/flags", sourceStorage: createMemoryStorage(), title: "Eden v2" }),
@@ -73,5 +74,37 @@ describe("elysia 2 adapter", () => {
   test("serves the bundled UI catch-all", async () => {
     const res = await app.handle(new Request("http://x/flags/"));
     expect(res.status).toBeLessThan(500);
+  });
+
+  test("CSRF: a cross-site form POST is refused through both adapters", async () => {
+    const post = (headers: Record<string, string> = {}) =>
+      new Request("http://x/flags/api/projects/default/environments/production/flags/f/archive", {
+        method: "POST",
+        headers: { origin: "https://evil.example", "sec-fetch-site": "cross-site", ...headers },
+      });
+    const mounted = new Elysia().mount(
+      "/flags",
+      flagsPanel({ sourceStorage: createMemoryStorage(), basePath: "/flags" }),
+    );
+    for (const handle of [app.handle, mounted.handle]) {
+      expect((await handle(post())).status).toBe(403);
+      // The UI's header makes it a preflighted request: past CSRF (404: no such flag).
+      expect((await handle(post({ "x-xtandard-csrf": "1" }))).status).not.toBe(403);
+    }
+  });
+
+  test("delegatedAuth gets the principal from .derive()", async () => {
+    const auth = delegatedAuth<{ user?: { id: string } | null }>({
+      authenticate: (_request, ctx) => ctx?.user ?? null,
+    });
+    const derived = new Elysia()
+      .derive(({ headers }) => ({ user: headers.cookie === "session=ok" ? { id: "op" } : null }))
+      .use(flagsElysia({ prefix: "/flags", sourceStorage: createMemoryStorage(), auth }));
+    const get = (cookie?: string) =>
+      derived.handle(
+        new Request("http://localhost/flags/api/projects", { headers: cookie ? { cookie } : {} }),
+      );
+    expect((await get("session=ok")).status).toBe(200);
+    expect((await get()).status).toBe(401);
   });
 });

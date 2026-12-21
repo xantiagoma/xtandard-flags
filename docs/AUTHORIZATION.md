@@ -7,7 +7,7 @@ Authorization answers "Can this principal perform this action on this resource?"
 ## The `AuthorizationProvider` Contract
 
 ```ts
-import type { AuthorizationProvider, AuthorizeInput } from "@xtandard/flags/authorization/none";
+import type { AuthorizationProvider, AuthorizeInput } from "@xtandard/flags";
 
 interface AuthorizeInput {
   principal: Principal | null;
@@ -177,7 +177,7 @@ The `authorize` callback may be synchronous or asynchronous.
 ## Writing a Custom Provider
 
 ```ts
-import type { AuthorizationProvider } from "@xtandard/flags/authorization/none";
+import type { AuthorizationProvider } from "@xtandard/flags";
 
 const myAuthz: AuthorizationProvider = {
   async authorize({ principal, action, resource }) {
